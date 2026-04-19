@@ -1,9 +1,9 @@
 services:
   # PHP FPM
   php-fpm:
-    image: php:8.3.6-fpm
-    context: .
-    dockerfile: ./docker/php/Dockerfile
+    build:
+      context: .
+      dockerfile: ./docker/php/Dockerfile
     container_name: php-fpm-container
     volumes:
       - ./application/backend:/var/www
@@ -14,9 +14,10 @@ services:
   nginx:
     image: nginx:alpine
     container_name: nginx-container
-    ports: -"8000:80"
+    ports:
+      - '80:80'
     volumes:
-      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d
       - ./application/backend:/var/www
     networks:
       - backend-network
@@ -24,20 +25,6 @@ services:
       php-fpm:
         condition: service_started
 
-  # Database
-  mysql:
-    image:
-    container_name: mysql-container
-    networks:
-      - backend-network
-    environment:
-      MYSQL_DATABASE:
-      MYSQL_ROOT_PASSWORD:
-      MYSQL_USER:
-      MYSQL_PASSWORD:
-    ports: '3306:3306'
-    networks:
-      - backend-network
-
 networks:
-  backend-network: bridge
+  backend-network:
+    drive: bridge

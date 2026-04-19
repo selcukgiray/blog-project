@@ -1,37 +1,38 @@
-# 1. Aşama: Bağımlılıkları Yükleme (Composer)
-FROM composer:latest as build
+# --- STAGE 1: Composer ---
+FROM composer:latest as vendor
 WORKDIR /app
-COPY . .
-# Development paketlerini hariç tutarak bağımlılıkları kuruyoruz
-RUN composer install --no-dev --optimize-autoloader --no-interaction
+COPY ./application/backend/composer.json ./application/backend/composer.lock ./
+RUN composer install --no-dev --no-scripts --no-autoloader --ignore-platform-reqs
 
-# 2. Aşama: Ana PHP İmajı
-FROM php:8.3.6-fpm
-
-# Sistem bağımlılıklarını kur
-RUN apt-get update && apt-get install -y \
-    libpng-dev \
-    libonig-dev \
-    libxml2-dev \
-    zip \
-    unzip \
-    git \
-    curl \
-    && apt-get clean && rm -rf /var/lib/apt/lists/*
-
-# PHP eklentilerini kur
-RUN docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd
+# --- STAGE 2: Final Image ---
+FROM php:8.2-fpm-alpine
 
 # Çalışma dizini
 WORKDIR /var/www
 
-# Composer aşamasından gelen dosyaları kopyala
-COPY --from=build /app /var/www
+# Alpine için gerekli sistem paketleri ve PHP uzantıları
+RUN apk add --no-cache \
+    libpng-dev \
+    libzip-dev \
+    zip \
+    unzip \
+    oniguruma-dev \
+    $PHPIZE_DEPS
 
-# Klasör izinlerini ayarla (Laravel için kritik)
-# www-data kullanıcısına yazma yetkisi veriyoruz
-RUN chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache
+RUN docker-php-ext-install pdo_mysql mbstring zip bcmath gd
 
-# PHP-FPM'i başlat
+# Sadece gerekli vendor klasörünü ve kodları alıyoruz
+COPY --from=vendor /app/vendor /var/www/vendor
+COPY ./application/backend /var/www
+
+# Laravel için autoload'u optimize et
+COPY --from=vendor /usr/bin/composer /usr/bin/composer
+RUN composer dump-autoload --optimize --no-dev
+
+# Güvenlik: Yeni bir kullanıcı oluştur ve yetki ver
+RUN addgroup -g 1000 www && adduser -u 1000 -G www -s /bin/sh -D www
+RUN chown -R www:www /var/www
+USER www
+
 EXPOSE 9000
 CMD ["php-fpm"]
